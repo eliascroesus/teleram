@@ -1,7 +1,7 @@
 # Telegram List Scraper (Chrome extension)
 
-Auto-scrolls a list in Telegram Web (web.telegram.org/k/) — a group's members,
-your contacts, search results or the chat list — and saves everyone in it.
+Auto-scrolls the list inside the `.sidebar-left-section` box (`ul.chatlist`) in Telegram Web (web.telegram.org/k/) — e.g. a group's member list —
+and saves everyone in it. The main chat list behind it is ignored.
 
 ## Install
 1. Open `chrome://extensions` in Chrome.

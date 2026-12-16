@@ -6,7 +6,8 @@ const COLUMNS = [
   'phone', 'status', 'is_online', 'last_seen', 'is_bot', 'is_premium', 'is_verified',
   'is_scam', 'is_fake', 'is_contact', 'is_mutual_contact', 'is_deleted', 'lang_code',
   'members_count', 'unread_count', 'is_muted', 'is_pinned', 'right_side_text',
-  'avatar_initials', 'avatar_color', 'has_photo', 'profile_link', 'web_link',
+  'avatar_initials', 'avatar_color', 'has_photo', 'has_video_avatar', 'has_stories',
+  'has_emoji_status', 'emoji_status_id', 'profile_link', 'web_link',
   'list_position', 'first_seen_at'
 ];
 

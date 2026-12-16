@@ -139,7 +139,7 @@
     const rec = {
       peer_id: peerId,
       type: n > 0 ? 'user' : 'group',
-      name: text(titleEl) || (avatar && avatar.getAttribute('aria-label')) || '',
+      name: text(el.querySelector('.peer-title-inner')) || text(titleEl) || (avatar && avatar.getAttribute('aria-label')) || '',
       status: subtitle,
       is_online: /^online$/i.test(subtitle) || !!(avatar && avatar.classList.contains('is-online')),
       unread_count: badge ? text(badge) : '',
@@ -151,6 +151,10 @@
       has_photo: !!img,
       is_verified: !!el.querySelector('.verified-icon, [class*="verified"]'),
       is_premium: !!el.querySelector('.premium-icon, [class*="premium"]'),
+      has_emoji_status: !!el.querySelector('.emoji-status'),
+      emoji_status_id: (el.querySelector('.emoji-status[data-doc-id]') || { getAttribute: () => '' }).getAttribute('data-doc-id') || '',
+      has_stories: !!(avatar && avatar.classList.contains('has-stories')),
+      has_video_avatar: !!(avatar && avatar.querySelector('video')),
       web_link: location.origin + location.pathname + '#' + peerId,
       list_position: position
     };
@@ -179,19 +183,25 @@
     return null;
   }
 
-  // Picks the scrollable list with the most visible rows, so that if several
-  // lists are open (e.g. the chat list behind a members panel) we use the
-  // one in front of you.
+  // The list to scrape is the <ul class="chatlist"> inside a
+  // ".sidebar-left-section" box (e.g. a group's member list). If several are
+  // open, the one with the most rows on screen wins. Returns the list itself
+  // (`root`, where rows are read from) and the box that scrolls (`scroller`).
   function findList() {
-    const counts = new Map();
-    for (const row of document.querySelectorAll(ROW_SELECTOR)) {
-      if (!isVisible(row)) continue;
-      const sp = scrollParent(row);
-      if (sp) counts.set(sp, (counts.get(sp) || 0) + 1);
-    }
-    let best = null, bestN = 0;
-    for (const [sp, n] of counts) if (n > bestN) { best = sp; bestN = n; }
-    return best;
+    const pick = (lists) => {
+      let best = null, bestN = 0;
+      for (const ul of lists) {
+        const n = [...ul.querySelectorAll(ROW_SELECTOR)].filter(isVisible).length;
+        if (n > bestN) { best = ul; bestN = n; }
+      }
+      return best;
+    };
+    let root = pick(document.querySelectorAll('.sidebar-left-section ul.chatlist'));
+    // Fallback: any visible chat list on the page.
+    if (!root) root = pick(document.querySelectorAll('ul.chatlist'));
+    if (!root) return null;
+    const scroller = scrollParent(root) || root.closest('.scrollable') || null;
+    return { root, scroller };
   }
 
   function collect(container) {
@@ -221,12 +231,14 @@
       rows = new Map();
     }
 
-    const list = findList();
-    if (!list) {
+    const found = findList();
+    if (!found) {
       running = false;
       await save('idle', "Couldn't find a list on screen. Open the list you want, scroll it a little, then press Start.");
       return;
     }
+    const { root } = found;
+    const list = found.scroller || { scrollTop: 0, clientHeight: 0, scrollHeight: 0, dispatchEvent() {} };
 
     await loadProfiles();
     await save('running', 'Starting...');
@@ -235,7 +247,7 @@
 
     let idle = 0, step = 0, lastHeight = 0;
     while (running) {
-      const added = collect(list);
+      const added = collect(root);
       const atBottom = list.scrollTop + list.clientHeight >= list.scrollHeight - 4;
       const grew = list.scrollHeight !== lastHeight;
       lastHeight = list.scrollHeight;
