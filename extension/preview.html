@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Telegram List — Spreadsheet</title>
+<style>
+  :root { --bg: #f4f5f7; --card: #fff; --line: #e3e5e8; --text: #1d2125; --muted: #6b7280; --blue: #2aabee; --green: #1f7a4d; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px system-ui, sans-serif; background: var(--bg); color: var(--text); }
+  header { padding: 16px 20px 8px; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  h1 { font-size: 18px; margin: 0; }
+  .pill { padding: 4px 10px; border-radius: 999px; font-size: 12px; background: #e5e7eb; color: #374151; }
+  .pill.running { background: #dbeafe; color: #1d4ed8; }
+  .pill.running::before { content: ''; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #1d4ed8; margin-right: 6px; animation: blink 1s infinite; }
+  @keyframes blink { 50% { opacity: .2; } }
+  .msg { color: var(--muted); font-size: 13px; }
+  .stats { display: flex; gap: 10px; padding: 4px 20px 10px; flex-wrap: wrap; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 14px; min-width: 110px; }
+  .stat b { display: block; font-size: 20px; }
+  .stat span { color: var(--muted); font-size: 12px; }
+  .bar { display: flex; gap: 8px; padding: 0 20px 10px; flex-wrap: wrap; align-items: center; }
+  input[type=search], select { padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px; font-size: 14px; background: #fff; }
+  input[type=search] { width: 260px; }
+  .bar label { font-size: 13px; display: flex; gap: 5px; align-items: center; }
+  button { padding: 7px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; font-size: 13px; }
+  button.primary { background: var(--green); border-color: var(--green); color: #fff; }
+  .spacer { flex: 1; }
+  #colsPanel { display: none; position: absolute; right: 20px; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px; z-index: 5; columns: 3; box-shadow: 0 6px 20px rgba(0,0,0,.1); }
+  #colsPanel.open { display: block; }
+  #colsPanel label { display: block; font-size: 13px; padding: 2px 0; white-space: nowrap; }
+  .wrap { margin: 0 20px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: auto; height: calc(100vh - 210px); }
+  table { border-collapse: collapse; width: max-content; min-width: 100%; }
+  th, td { border-bottom: 1px solid var(--line); border-right: 1px solid var(--line); padding: 6px 10px; text-align: left; white-space: nowrap; max-width: 320px; overflow: hidden; text-overflow: ellipsis; }
+  th { position: sticky; top: 0; background: #f9fafb; font-weight: 600; font-size: 12px; cursor: pointer; user-select: none; z-index: 1; }
+  th.sorted::after { content: ' ▲'; color: var(--blue); }
+  th.sorted.desc::after { content: ' ▼'; }
+  td.num, th.num { color: var(--muted); text-align: right; position: sticky; left: 0; background: #f9fafb; }
+  tr:hover td { background: #f3f8fc; }
+  tr:hover td.num { background: #eaf2f8; }
+  .name { display: flex; align-items: center; gap: 8px; }
+  .av { width: 24px; height: 24px; border-radius: 50%; color: #fff; font-size: 11px; display: grid; place-items: center; flex: none; background: #9ca3af; }
+  .av.red { background: #e17076; } .av.orange { background: #faa774; } .av.violet { background: #a695e7; } .av.green { background: #7bc862; }
+  .av.cyan { background: #6ec9cb; } .av.blue { background: #65aadd; } .av.pink { background: #ee7aae; }
+  a { color: #1a73c8; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .act { padding: 2px 8px; border-radius: 999px; font-size: 12px; background: #eee; }
+  .act-0 { background: #dcfce7; color: #166534; } .act-1 { background: #e0f2fe; color: #075985; }
+  .act-2 { background: #fef9c3; color: #854d0e; } .act-3 { background: #ffedd5; color: #9a3412; } .act-4 { background: #f3f4f6; color: #6b7280; }
+  .empty { padding: 60px; text-align: center; color: var(--muted); }
+  .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: #111; color: #fff; padding: 8px 14px; border-radius: 6px; opacity: 0; transition: opacity .2s; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Telegram List</h1>
+    <span class="pill" id="pill">idle</span>
+    <span class="msg" id="msg"></span>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="bar">
+    <input type="search" id="q" placeholder="Search name, username, bio, ID…">
+    <select id="act">
+      <option value="">Any activity</option>
+      <option value="online now">Online now</option>
+      <option value="today / recently">Today / recently</option>
+      <option value="this week">This week</option>
+      <option value="this month">This month</option>
+      <option value="long ago">Long ago</option>
+      <option value="unknown">Unknown</option>
+    </select>
+    <label><input type="checkbox" id="onlyUser"> Only with username</label>
+    <span class="spacer"></span>
+    <button id="cols">Columns</button>
+    <button id="copy">Copy @usernames</button>
+    <button id="json">JSON</button>
+    <button id="csv" class="primary">Download CSV</button>
+  </div>
+  <div id="colsPanel"></div>
+  <div class="wrap"><table id="t"></table><div class="empty" id="empty" hidden>No people yet. Start a scrape from the extension popup — this page updates live.</div></div>
+  <div class="toast" id="toast"></div>
+  <script src="shared.js"></script>
+  <script src="preview.js"></script>
+</body>
+</html>

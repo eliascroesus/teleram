@@ -10,6 +10,7 @@
   button { width: 100%; padding: 9px; margin: 4px 0; border: 0; border-radius: 6px; font-size: 14px; cursor: pointer; }
   #start { background: #2aabee; color: #fff; }
   #stop { background: #e53935; color: #fff; }
+  #view { background: #1f7a4d; color: #fff; }
   .row { display: flex; gap: 6px; }
   .row button { background: #eee; }
   #clear { background: none; color: #999; font-size: 12px; }
@@ -36,11 +37,13 @@
   <button id="stop" hidden>Stop</button>
   <label><input type="checkbox" id="keep" checked> Keep people from earlier runs</label>
   <label><input type="checkbox" id="deep"> Open each profile to find missing usernames (slow — keep the "User Info" panel open on the right)</label>
+  <button id="view">View spreadsheet</button>
   <div class="row">
     <button id="csv">Download CSV</button>
     <button id="json">Download JSON</button>
   </div>
   <button id="clear">Clear saved results</button>
+  <script src="shared.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>

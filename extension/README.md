@@ -13,7 +13,11 @@ and saves everyone in it. The main chat list behind it is ignored.
 2. Click the extension icon, then **Start scraping**.
 3. It scrolls to the bottom by itself and stops when nothing new loads.
    You can close the popup while it runs.
-4. Click **Download CSV** (opens in Excel / Google Sheets) or **Download JSON**.
+4. Click **View spreadsheet** to see everyone in a table in a new tab. It
+   updates live while scraping. You can search, filter by activity, show only
+   people with a username, sort by clicking a column header, choose columns,
+   copy all @usernames, and download what you're looking at.
+5. Or click **Download CSV** (opens in Excel / Google Sheets) or **Download JSON**.
 
 ## What you get for each person
 ID, name, username, all usernames, first/last name, phone (only if Telegram
