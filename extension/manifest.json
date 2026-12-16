@@ -1,0 +1,12 @@
+{
+  "manifest_version": 3,
+  "name": "Telegram List Scraper",
+  "version": "1.0.0",
+  "description": "Auto-scrolls a list in Telegram Web and saves every person in it (ID, name, username, status and more) to CSV or JSON.",
+  "permissions": ["storage", "scripting", "activeTab"],
+  "host_permissions": ["https://web.telegram.org/*"],
+  "action": {
+    "default_title": "Telegram List Scraper",
+    "default_popup": "popup.html"
+  }
+}
