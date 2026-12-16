@@ -21,6 +21,15 @@ shows it to you), status ("online", "last seen..."), bot / premium / verified /
 scam / fake flags, contact flags, unread count, muted, avatar colour/initials,
 t.me profile link and a direct Telegram Web link.
 
+## Who to include
+Pick in the popup: online right now, today / "recently", this week, this
+month (default) or everyone. People past your choice are left out. Telegram
+lists members from most recently online down, so once the extension passes
+40 people in a row who are past your choice, it stops scrolling. That makes
+big groups much faster. People whose status it can't read (bots, other
+languages) are always kept. The CSV has an `activity` column showing which
+group each person fell into.
+
 ## How usernames are found
 1. **Fast (always on):** the extension asks Telegram Web's own app code and
    its saved data for each person's profile. No clicking needed.

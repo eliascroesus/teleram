@@ -14,6 +14,8 @@
   .row button { background: #eee; }
   #clear { background: none; color: #999; font-size: 12px; }
   label { display: flex; gap: 6px; align-items: center; font-size: 12px; color: #555; margin: 6px 0; }
+  select { flex: 1; padding: 5px; font-size: 13px; }
+  .pick { font-size: 13px; color: #222; margin-bottom: 8px; }
   button:disabled { opacity: .5; cursor: default; }
 </style>
 </head>
@@ -21,6 +23,15 @@
   <h1>Telegram List Scraper</h1>
   <div class="count" id="count">0</div>
   <div class="status" id="status">Open a list in Telegram Web, then press Start.</div>
+  <label class="pick">Who to include:
+    <select id="cutoff">
+      <option value="0">Online right now</option>
+      <option value="1">Online today / "recently"</option>
+      <option value="2">Online this week</option>
+      <option value="3" selected>Online this month</option>
+      <option value="4">Everyone</option>
+    </select>
+  </label>
   <button id="start">Start scraping</button>
   <button id="stop" hidden>Stop</button>
   <label><input type="checkbox" id="keep" checked> Keep people from earlier runs</label>

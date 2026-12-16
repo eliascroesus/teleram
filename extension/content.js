@@ -15,7 +15,8 @@
   const STEP_DELAY_MS = 700;      // wait after each scroll for Telegram to load more
   const IDLE_LIMIT = 8;           // stop after this many scrolls at the bottom with nothing new
   const SAVE_EVERY = 3;           // save to storage every N steps
-  const PROFILE_DELAY_MS = 900;   // pause between opened profiles (be gentle with Telegram)
+  const PROFILE_DELAY_MS = 900;
+  const OLD_STREAK_STOP = 40;     // stop scrolling after this many people in a row are past the cutoff   // pause between opened profiles (be gentle with Telegram)
 
   let running = false;
   let rows = new Map();           // peer_id -> record
@@ -300,13 +301,65 @@
     return { root, scroller };
   }
 
+  // ---------- how recently someone was online ----------
+  // 0 online now, 1 today / "recently", 2 this week, 3 this month, 4 longer ago.
+  // null = can't tell (bots, groups, other languages) -> always kept.
+  const ACTIVITY_NAMES = ['online now', 'today / recently', 'this week', 'this month', 'long ago'];
+  const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+
+  function rankFromDays(days) {
+    if (days < 1) return 1;
+    if (days <= 7) return 2;
+    if (days <= 31) return 3;
+    return 4;
+  }
+
+  function activityRank(status) {
+    const t = (status || '').toLowerCase().trim();
+    if (!t) return null;
+    if (/^online$/.test(t)) return 0;
+    if (/just now|minutes? ago|hours? ago|today|last seen recently|^recently$/.test(t)) return 1;
+    if (/yesterday/.test(t)) return 2;
+    if (/within a week|last week/.test(t)) return 2;
+    if (/within a month|last month/.test(t)) return 3;
+    if (/long time ago/.test(t)) return 4;
+    // "Dec 14 at 00:50", "Nov 1", "Dec 14, 2024"
+    let m = t.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:,? (\d{4}))?/);
+    let d = null;
+    if (m) {
+      const now = new Date();
+      d = new Date(m[3] ? +m[3] : now.getFullYear(), MONTHS.indexOf(m[1]), +m[2]);
+      if (!m[3] && d > now) d.setFullYear(d.getFullYear() - 1);
+    } else if ((m = t.match(/(\d{1,2})[./](\d{1,2})[./](\d{2,4})/))) {
+      // "14.12.24" or "12/14/2024"
+      let [, a, b, y] = m; y = +y < 100 ? 2000 + +y : +y;
+      d = t.includes('/') ? new Date(y, a - 1, +b) : new Date(y, b - 1, +a);
+    }
+    if (d && !isNaN(d)) return rankFromDays((Date.now() - d) / 86400000);
+    return null;
+  }
+
+  function seenIdsReset() { seenIds = new Set(); oldStreak = 0; }
+  let seenIds = new Set();
+  let oldStreak = 0;   // how many people in a row (newest first) were past the cutoff
+
   function collect(container) {
     let added = 0;
     for (const el of container.querySelectorAll(ROW_SELECTOR)) {
       const id = el.getAttribute('data-peer-id');
       if (!id) continue;
+      const isNew = !seenIds.has(id);
+      seenIds.add(id);
+      const rank = activityRank(text(el.querySelector('.row-subtitle, .dialog-subtitle')));
+      if (isNew) {
+        added++;
+        if (rank !== null && rank > maxRank) oldStreak++;
+        else if (rank !== null) oldStreak = 0;
+      }
+      if (rank !== null && rank > maxRank) continue;   // too long since they were online
       const old = rows.get(id);
       const rec = readRow(el, old ? old.list_position : rows.size + 1);
+      rec.activity = rank === null ? 'unknown' : ACTIVITY_NAMES[rank];
       rec.first_seen_at = old ? old.first_seen_at : new Date().toISOString();
       if (!old) added++;
       // keep the richest version we've seen of each person
@@ -316,9 +369,13 @@
   }
 
   // ---------- main loop ----------
-  async function run(keep, deep) {
+  let maxRank = 4;
+
+  async function run(keep, deep, cutoff) {
     if (running) return;
     running = true;
+    maxRank = Number.isInteger(cutoff) ? cutoff : 4;
+    seenIdsReset();
 
     if (keep) {
       const prev = (await chrome.storage.local.get(KEY))[KEY];
@@ -351,10 +408,13 @@
       if (atBottom && !added && !grew) idle++;
       else idle = 0;
       if (idle >= IDLE_LIMIT) break;
+      // Telegram lists members from most recently online down, so once we've
+      // passed a long run of people beyond the cutoff, the rest are older too.
+      if (maxRank < 4 && oldStreak >= OLD_STREAK_STOP) break;
 
       if (++step % SAVE_EVERY === 0) {
         if (step % (SAVE_EVERY * 5) === 0) await loadProfiles(); // pick up newly loaded profiles
-        await save('running', `Scrolling... ${rows.size} found`);
+        await save('running', `Scrolling... ${rows.size} kept of ${seenIds.size} seen`);
       }
 
       // Scroll most of a screen down; nudge at the bottom to trigger loading more.
@@ -372,6 +432,12 @@
     applyProfiles();
     running = scrolled;
 
+    // Drop anyone (e.g. kept from an earlier run) who is past the cutoff.
+    for (const [id, rec] of rows) {
+      const r = activityRank(rec.status);
+      if (r !== null && r > maxRank) rows.delete(id);
+    }
+
     if (deep && running) {
       await save('running', 'Opening profiles of people still missing a username...');
       await openProfiles(root);
@@ -385,7 +451,7 @@
   }
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg.type === 'start') run(!!msg.keep, !!msg.deep);
+    if (msg.type === 'start') run(!!msg.keep, !!msg.deep, msg.cutoff);
     if (msg.type === 'stop') running = false;
   });
 })();

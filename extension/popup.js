@@ -6,7 +6,7 @@ const COLUMNS = [
   'phone', 'status', 'is_online', 'last_seen', 'is_bot', 'is_premium', 'is_verified',
   'is_scam', 'is_fake', 'is_contact', 'is_mutual_contact', 'is_deleted', 'lang_code',
   'members_count', 'unread_count', 'is_muted', 'is_pinned', 'right_side_text',
-  'bio', 'birthday', 'profile_checked', 'avatar_initials', 'avatar_color', 'has_photo', 'has_video_avatar', 'has_stories',
+  'bio', 'birthday', 'profile_checked', 'activity', 'avatar_initials', 'avatar_color', 'has_photo', 'has_video_avatar', 'has_stories',
   'has_emoji_status', 'emoji_status_id', 'profile_link', 'web_link',
   'list_position', 'first_seen_at'
 ];
@@ -45,7 +45,7 @@ async function send(type, extra = {}) {
   await chrome.tabs.sendMessage(tab.id, { type, ...extra });
 }
 
-$('start').onclick = () => send('start', { keep: $('keep').checked, deep: $('deep').checked }).catch((e) => {
+$('start').onclick = () => send('start', { keep: $('keep').checked, deep: $('deep').checked, cutoff: Number($('cutoff').value) }).catch((e) => {
   $('status').textContent = 'Could not start: ' + e.message;
 });
 $('stop').onclick = () => send('stop').catch(() => {});
@@ -92,5 +92,9 @@ $('json').onclick = async () => {
 chrome.storage.onChanged.addListener((changes) => {
   if (changes[KEY]) render(changes[KEY].newValue);
 });
+
+// remember the "who to include" choice
+chrome.storage.local.get('tgCutoff').then((d) => { if (d.tgCutoff !== undefined) $('cutoff').value = d.tgCutoff; });
+$('cutoff').onchange = () => chrome.storage.local.set({ tgCutoff: $('cutoff').value });
 
 load().then(render);
