@@ -6,7 +6,7 @@ const COLUMNS = [
   'phone', 'status', 'is_online', 'last_seen', 'is_bot', 'is_premium', 'is_verified',
   'is_scam', 'is_fake', 'is_contact', 'is_mutual_contact', 'is_deleted', 'lang_code',
   'members_count', 'unread_count', 'is_muted', 'is_pinned', 'right_side_text',
-  'avatar_initials', 'avatar_color', 'has_photo', 'has_video_avatar', 'has_stories',
+  'bio', 'birthday', 'profile_checked', 'avatar_initials', 'avatar_color', 'has_photo', 'has_video_avatar', 'has_stories',
   'has_emoji_status', 'emoji_status_id', 'profile_link', 'web_link',
   'list_position', 'first_seen_at'
 ];
@@ -40,11 +40,12 @@ async function send(type, extra = {}) {
   const tab = await activeTelegramTab();
   if (!tab) return;
   // Inject the scraper (it ignores repeat injections), then send the command.
+  await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['page.js'], world: 'MAIN' });
   await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['content.js'] });
   await chrome.tabs.sendMessage(tab.id, { type, ...extra });
 }
 
-$('start').onclick = () => send('start', { keep: $('keep').checked }).catch((e) => {
+$('start').onclick = () => send('start', { keep: $('keep').checked, deep: $('deep').checked }).catch((e) => {
   $('status').textContent = 'Could not start: ' + e.message;
 });
 $('stop').onclick = () => send('stop').catch(() => {});

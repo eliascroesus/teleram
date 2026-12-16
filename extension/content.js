@@ -15,10 +15,13 @@
   const STEP_DELAY_MS = 700;      // wait after each scroll for Telegram to load more
   const IDLE_LIMIT = 8;           // stop after this many scrolls at the bottom with nothing new
   const SAVE_EVERY = 3;           // save to storage every N steps
+  const PROFILE_DELAY_MS = 900;   // pause between opened profiles (be gentle with Telegram)
 
   let running = false;
   let rows = new Map();           // peer_id -> record
   let profiles = { users: new Map(), chats: new Map() };
+  const live = { users: new Map(), chats: new Map() };   // from Telegram's app code (page.js)
+  let liveInfo = null;
 
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const text = (el) => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
@@ -83,7 +86,7 @@
   function profileFields(peerId) {
     const n = Number(peerId);
     if (n > 0) {
-      const u = profiles.users.get(String(n));
+      const u = live.users.get(String(n)) || profiles.users.get(String(n));
       if (!u) return {};
       const names = (u.usernames || [])
         .map((x) => x.username)
@@ -111,7 +114,7 @@
         lang_code: u.lang_code || ''
       };
     }
-    const c = profiles.chats.get(String(Math.abs(n)));
+    const c = live.chats.get(String(Math.abs(n))) || profiles.chats.get(String(Math.abs(n)));
     if (!c) return {};
     const names = (c.usernames || []).map((x) => x.username).filter(Boolean);
     if (c.username && !names.includes(c.username)) names.unshift(c.username);
@@ -124,6 +127,99 @@
       is_fake: flag(c, 'fake'),
       type: c._ === 'channel' ? (flag(c, 'megagroup') ? 'group' : 'channel') : 'group'
     };
+  }
+
+  // ---------- Telegram's app code (via page.js) ----------
+  let reqSeq = 0;
+  function pageLookup(ids) {
+    return new Promise((resolve) => {
+      const reqId = ++reqSeq + '-' + Date.now();
+      const timer = setTimeout(() => { removeEventListener('message', onMsg); resolve(null); }, 20000);
+      function onMsg(e) {
+        if (e.source !== window || !e.data || e.data.__tgScraper !== 'lookupResult' || e.data.reqId !== reqId) return;
+        clearTimeout(timer);
+        removeEventListener('message', onMsg);
+        resolve(e.data);
+      }
+      addEventListener('message', onMsg);
+      postMessage({ __tgScraper: 'lookup', reqId, ids }, '*');
+    });
+  }
+
+  async function lookupLive(ids) {
+    for (let i = 0; i < ids.length && running; i += 100) {
+      const out = await pageLookup(ids.slice(i, i + 100));
+      if (!out) continue;
+      liveInfo = out.info;
+      for (const [id, obj] of Object.entries(out.res || {})) {
+        (Number(id) > 0 ? live.users : live.chats).set(String(Math.abs(Number(id))), obj);
+      }
+    }
+  }
+
+  function applyProfiles() {
+    for (const [id, rec] of rows) {
+      for (const [k, v] of Object.entries(profileFields(id))) {
+        if (v !== '' && v !== undefined && !(Array.isArray(v) && !v.length)) rec[k] = v;
+      }
+      rec.profile_link = rec.username ? 'https://t.me/' + rec.username : '';
+    }
+  }
+
+  // ---------- backup: open each profile and read the "Username" line ----------
+  const PROFILE_LABELS = {
+    username: 'username', bio: 'bio', birthday: 'birthday', mobile: 'phone', phone: 'phone'
+  };
+
+  function profilePanelFor(peerId, root) {
+    const titles = document.querySelectorAll(`.peer-title[data-peer-id="${peerId}"], .avatar[data-peer-id="${peerId}"]`);
+    for (const t of titles) {
+      if (root.contains(t) || !isVisible(t)) continue;
+      const panel = t.closest('#column-right, .sidebar-right, .profile-content, .sidebar-content');
+      if (panel) return panel;
+    }
+    return null;
+  }
+
+  function readPanel(panel) {
+    const out = {};
+    for (const row of panel.querySelectorAll('.row')) {
+      const label = text(row.querySelector('.row-subtitle')).toLowerCase();
+      const key = PROFILE_LABELS[label];
+      if (!key || out[key]) continue;
+      let val = text(row.querySelector('.row-title'));
+      if (key === 'username') val = val.replace(/^@/, '').split(/[\s,]+/)[0];
+      if (val) out[key] = val;
+    }
+    return out;
+  }
+
+  async function openProfiles(root) {
+    const todo = [...rows.values()].filter((r) => !r.username && Number(r.peer_id) > 0);
+    let done = 0;
+    for (const rec of todo) {
+      if (!running) break;
+      const el = root.querySelector(`[data-peer-id="${rec.peer_id}"].chatlist-chat`);
+      done++;
+      if (!el) continue;
+      el.scrollIntoView({ block: 'center' });
+      await sleep(150);
+      el.click();
+      let panel = null, info = {};
+      for (let t = 0; t < 25 && running; t++) {   // up to ~5s
+        await sleep(200);
+        panel = panel || profilePanelFor(rec.peer_id, root);
+        if (panel) {
+          info = readPanel(panel);
+          if (info.username || t > 15) break;
+        }
+      }
+      Object.assign(rec, info);
+      rec.profile_checked = panel ? 'yes' : 'panel not found';
+      rec.profile_link = rec.username ? 'https://t.me/' + rec.username : '';
+      if (done % 5 === 0) await save('running', `Opening profiles... ${done}/${todo.length}`);
+      await sleep(PROFILE_DELAY_MS);
+    }
   }
 
   // ---------- reading one row from the page ----------
@@ -220,7 +316,7 @@
   }
 
   // ---------- main loop ----------
-  async function run(keep) {
+  async function run(keep, deep) {
     if (running) return;
     running = true;
 
@@ -267,24 +363,29 @@
       await sleep(atBottom ? STEP_DELAY_MS * 1.5 : STEP_DELAY_MS);
     }
 
-    // Final pass: refresh profiles and fill in usernames for everyone.
+    // Final pass: fill in usernames for everyone.
+    const scrolled = running;
+    running = true;
+    await save('running', `Looking up usernames for ${rows.size} people...`);
     await loadProfiles();
-    for (const [id, rec] of rows) {
-      const extra = profileFields(id);
-      for (const [k, v] of Object.entries(extra)) {
-        if (v !== '' && v !== undefined && !(Array.isArray(v) && !v.length)) rec[k] = v;
-      }
-      rec.profile_link = rec.username ? 'https://t.me/' + rec.username : '';
+    await lookupLive([...rows.keys()]);
+    applyProfiles();
+    running = scrolled;
+
+    if (deep && running) {
+      await save('running', 'Opening profiles of people still missing a username...');
+      await openProfiles(root);
     }
 
     const stopped = !running;
     running = false;
     const withUser = [...rows.values()].filter((r) => r.username).length;
-    await save('idle', `${stopped ? 'Stopped' : 'Done'}: ${rows.size} found, ${withUser} with a username.`);
+    const how = liveInfo && (liveInfo.mirrors || liveInfo.managers) ? ' Tick "Open each profile" and run again to fill in the rest.' : ' (could not reach Telegram\'s app data — try "Open each profile")';
+    await save('idle', `${stopped ? 'Stopped' : 'Done'}: ${rows.size} found, ${withUser} with a username.${withUser < rows.size ? how : ''}`);
   }
 
   chrome.runtime.onMessage.addListener((msg) => {
-    if (msg.type === 'start') run(!!msg.keep);
+    if (msg.type === 'start') run(!!msg.keep, !!msg.deep);
     if (msg.type === 'stop') running = false;
   });
 })();

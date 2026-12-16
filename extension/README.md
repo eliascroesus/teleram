@@ -21,9 +21,16 @@ shows it to you), status ("online", "last seen..."), bot / premium / verified /
 scam / fake flags, contact flags, unread count, muted, avatar colour/initials,
 t.me profile link and a direct Telegram Web link.
 
-Usernames come from Telegram Web's own saved data in your browser. A few people
-may have no username, either because they never set one or because Telegram
-hasn't loaded their full profile yet. Running it a second time on the same list
-(with "Keep people from earlier runs" ticked) usually fills more in.
+## How usernames are found
+1. **Fast (always on):** the extension asks Telegram Web's own app code and
+   its saved data for each person's profile. No clicking needed.
+2. **Slow backup (tick "Open each profile"):** for anyone still missing a
+   username, it clicks their row and reads the "Username", "Bio" and
+   "Birthday" lines from the **User Info** panel on the right. Open that
+   panel once (click any person's name at the top of a chat) before you
+   start, and leave it open. It waits about a second between people so
+   Telegram doesn't think you're spamming.
+
+Some people simply have no username; they stay blank either way.
 
 Only works on the **/k/** version of Telegram Web.
